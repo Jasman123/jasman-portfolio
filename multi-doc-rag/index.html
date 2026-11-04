@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-Document RAG — Jasman Jasman</title>
+<meta name="author" content="Jasman Jasman">
+<meta name="description" content="Case study by Jasman Jasman — a multi-document RAG API: hybrid vector + BM25 retrieval fused with RRF, a corrective LangGraph pipeline, provider-agnostic adapters, and cited answers.">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="article">
+<meta property="og:title" content="Multi-Document RAG — Jasman Jasman">
+<meta property="og:description" content="A multi-document RAG API with hybrid retrieval, a corrective LangGraph pipeline, and provider-agnostic adapters — answers grounded in cited source chunks.">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Multi-Document RAG — Jasman Jasman">
+<meta name="twitter:description" content="Hybrid retrieval, corrective LangGraph pipeline, provider-agnostic adapters, cited answers.">
+<style>
+  html,body{margin:0;height:100%}
+  html{-webkit-text-size-adjust:100%}
+  :root {
+    color-scheme: light dark;
+    --paper:   #EBECEE;
+    --surface: #F6F7F8;
+    --surface-2:#EFF1F3;
+    --ink:     #12171C;
+    --muted:   #565D66;
+    --faint:   #878E97;
+    --line:    rgba(18, 23, 28, 0.14);
+    --line-soft:rgba(18, 23, 28, 0.08);
+    --grid:    rgba(18, 23, 28, 0.045);
+    --accent:  #1E3BDE;
+    --accent-2:#0F1FA8;
+    --accent-wash:#E3E7FB;
+    --on-accent:#FFFFFF;
+    --shadow:  0 1px 0 rgba(18,23,28,0.04), 0 12px 40px -24px rgba(18,23,28,0.45);
+
+    --ok:      #146B52;
+    --warn:    #8C5A14;
+    --crit:    #A32E24;
+    --ok-wash: #DDEFE8;
+    --warn-wash:#F6EBD8;
+    --crit-wash:#F8E4E1;
+
+    --f-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --f-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Menlo", "Consolas", monospace;
+
+    --step--1: clamp(0.78rem, 0.76rem + 0.1vw, 0.84rem);
+    --step-0:  clamp(1rem, 0.97rem + 0.15vw, 1.08rem);
+    --step-1:  clamp(1.2rem, 1.12rem + 0.4vw, 1.5rem);
+    --step-2:  clamp(1.5rem, 1.3rem + 1vw, 2.1rem);
+    --step-3:  clamp(2.2rem, 1.7rem + 2.6vw, 3.6rem);
+    --step-4:  clamp(2.4rem, 1.7rem + 3.6vw, 4.4rem);
+
+    --wrap: 1024px;
+    --measure: 37rem;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper:#0B0F13; --surface:#12181E; --surface-2:#171E25; --ink:#E9ECEF; --muted:#939BA5; --faint:#626A74;
+      --line:rgba(255,255,255,0.10); --line-soft:rgba(255,255,255,0.06); --grid:rgba(255,255,255,0.035);
+      --accent:#5C79FF; --accent-2:#8AA0FF; --accent-wash:#1B2140; --on-accent:#0B0F13;
+      --shadow:0 1px 0 rgba(0,0,0,0.4), 0 24px 60px -30px rgba(0,0,0,0.9);
+      --ok:#4FBF97; --warn:#D9A441; --crit:#E4776A;
+      --ok-wash:#12301F; --warn-wash:#33270F; --crit-wash:#3A1B18;
+    }
+  }
+  :root[data-theme="light"] {
+    --paper:#EBECEE; --surface:#F6F7F8; --surface-2:#EFF1F3; --ink:#12171C; --muted:#565D66; --faint:#878E97;
+    --line:rgba(18,23,28,0.14); --line-soft:rgba(18,23,28,0.08); --grid:rgba(18,23,28,0.045);
+    --accent:#1E3BDE; --accent-2:#0F1FA8; --accent-wash:#E3E7FB; --on-accent:#FFFFFF;
+    --shadow:0 1px 0 rgba(18,23,28,0.04), 0 12px 40px -24px rgba(18,23,28,0.45);
+    --ok:#146B52; --warn:#8C5A14; --crit:#A32E24;
+    --ok-wash:#DDEFE8; --warn-wash:#F6EBD8; --crit-wash:#F8E4E1;
+  }
+  :root[data-theme="dark"] {
+    --paper:#0B0F13; --surface:#12181E; --surface-2:#171E25; --ink:#E9ECEF; --muted:#939BA5; --faint:#626A74;
+    --line:rgba(255,255,255,0.10); --line-soft:rgba(255,255,255,0.06); --grid:rgba(255,255,255,0.035);
+    --accent:#5C79FF; --accent-2:#8AA0FF; --accent-wash:#1B2140; --on-accent:#0B0F13;
+    --shadow:0 1px 0 rgba(0,0,0,0.4), 0 24px 60px -30px rgba(0,0,0,0.9);
+    --ok:#4FBF97; --warn:#D9A441; --crit:#E4776A;
+    --ok-wash:#12301F; --warn-wash:#33270F; --crit-wash:#3A1B18;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  img,svg,video{max-width:100%;height:auto}
+  h1,h2,h3,h4,p,figure,blockquote,dl,dd,ol,ul{margin:0}
+
+  body {
+    background-color: var(--paper);
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 32px 32px;
+    color: var(--ink);
+    font-family: var(--f-sans);
+    font-size: var(--step-0);
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+    letter-spacing: -0.01em;
+    min-height: 100%;
+  }
+  ::selection { background: var(--accent-wash); color: var(--ink); }
+
+  .wrap { width: min(100% - 3rem, var(--wrap)); margin-inline: auto; }
+  .col { max-width: var(--measure); }
+  .stack { display: flex; flex-direction: column; gap: 1.15rem; }
+  a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+
+  h1, h2, h3 { letter-spacing: -0.03em; font-weight: 660; line-height: 1.12; text-wrap: balance; }
+  .mono { font-family: var(--f-mono); font-size: var(--step--1); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+  .eyebrow {
+    font-family: var(--f-mono); font-size: 0.7rem; letter-spacing: 0.18em;
+    text-transform: uppercase; color: var(--faint); display: block; margin-bottom: .35rem;
+  }
+  .lede { font-size: var(--step-1); line-height: 1.45; color: var(--muted); letter-spacing: -0.015em; }
+  strong { font-weight: 600; color: var(--ink); }
+
+  /* ---------- Top bar ---------- */
+  .topbar {
+    position: sticky; top: 0; z-index: 20; backdrop-filter: blur(10px);
+    background: color-mix(in srgb, var(--paper) 80%, transparent);
+    border-bottom: 1px solid var(--line);
+  }
+  .topbar .wrap { display: flex; align-items: center; justify-content: space-between; padding-block: 0.9rem; gap: 1rem; }
+  .brand { font-family: var(--f-mono); font-weight: 600; letter-spacing: 0.02em; font-size: var(--step--1); text-decoration: none; color: var(--ink); }
+  .brand b { color: var(--accent); }
+  .back { font-family: var(--f-mono); font-size: var(--step--1); text-decoration: none; color: var(--muted); transition: color .18s ease; }
+  .back:hover, .back:focus-visible { color: var(--ink); }
+  .back .ar { color: var(--faint); margin-right: .4rem; }
+
+  /* ---------- Masthead ---------- */
+  .masthead { padding: clamp(2.6rem, 6vw, 4.5rem) 0 2.5rem; border-bottom: 1px solid var(--line); }
+  .byline { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; margin-bottom: 2rem; }
+  .byline .mark {
+    font-family: var(--f-mono); font-size: .8125rem; font-weight: 600; letter-spacing: .02em;
+    padding: .3rem .6rem; background: var(--accent); color: var(--on-accent); border-radius: 8px;
+  }
+  .byline .who { font-weight: 620; font-size: 1rem; letter-spacing: -0.015em; color: var(--ink); }
+  .byline .role { font-family: var(--f-mono); font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+
+  .masthead h1 { font-size: var(--step-4); letter-spacing: -0.045em; line-height: 1.0; max-width: 18ch; font-weight: 680; }
+  .masthead h1 .sub { display: block; color: var(--faint); font-weight: 400; letter-spacing: -0.03em; }
+  .thesis { margin-top: 1.6rem; max-width: var(--measure); }
+
+  /* ---------- Metric strip ---------- */
+  .metrics {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+    gap: 1px; background: var(--line); border: 1px solid var(--line);
+    border-radius: 14px; overflow: hidden; margin-top: 2.6rem; box-shadow: var(--shadow);
+  }
+  .metric { background: var(--surface); padding: 1.1rem 1.15rem 1.2rem; display: flex; flex-direction: column; gap: .3rem; }
+  .metric .n { font-size: 1.85rem; font-weight: 700; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .metric .n .unit { font-size: .9rem; font-weight: 600; color: var(--faint); letter-spacing: 0; }
+  .metric .k { font-family: var(--f-mono); font-size: .68rem; line-height: 1.35; letter-spacing: .05em; text-transform: uppercase; color: var(--faint); }
+
+  /* ---------- Sections ---------- */
+  section { padding-top: clamp(3rem, 6vw, 4.5rem); }
+  .sec-head { display: flex; gap: 1.1rem; align-items: baseline; margin-bottom: 1.5rem; }
+  .sec-num { font-family: var(--f-mono); font-size: var(--step--1); font-weight: 600; color: var(--accent); flex: none; padding-top: .3rem; }
+  h2 { font-size: var(--step-2); }
+  h3 { font-size: var(--step-0); letter-spacing: -0.015em; margin-bottom: .4rem; }
+  h3.mono-h { font-family: var(--f-mono); font-size: .8rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+
+  /* ---------- Figures ---------- */
+  figure.chart { margin-top: 1.75rem; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); box-shadow: var(--shadow); }
+  figure.chart img { display: block; width: 100%; }
+  figure.chart figcaption { padding: .9rem 1.15rem 1.05rem; font-size: .85rem; line-height: 1.5; color: var(--muted); border-top: 1px solid var(--line); }
+  figure.chart figcaption b { color: var(--ink); }
+
+  /* ---------- Tables ---------- */
+  .tw { overflow-x: auto; margin-top: 1.6rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+  table { border-collapse: collapse; width: 100%; min-width: 33rem; font-family: var(--f-mono); font-size: .8125rem; }
+  caption { text-align: left; font-family: var(--f-mono); font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); padding: .9rem 1.1rem .15rem; }
+  th, td { padding: .55rem 1.1rem; text-align: left; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  thead th { font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); font-weight: 600; border-bottom: 1px solid var(--line); }
+  tbody tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tfoot td { font-weight: 700; border-top: 1px solid var(--line); background: var(--surface-2); }
+  .tname { font-family: var(--f-sans); font-size: .9375rem; letter-spacing: -0.01em; }
+
+  /* ---------- Callouts and cards ---------- */
+  .note { border-left: 2px solid var(--accent); padding: .15rem 0 .15rem 1.15rem; color: var(--muted); }
+  .note.warn { border-left-color: var(--warn); }
+  .grid2 {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    gap: 1px; background: var(--line); border: 1px solid var(--line);
+    border-radius: 14px; overflow: hidden; margin-top: 1.6rem; box-shadow: var(--shadow);
+  }
+  .grid2 > .cell { background: var(--surface); padding: 1.15rem 1.25rem 1.3rem; display: flex; flex-direction: column; gap: .45rem; }
+  .cell p { font-size: .9375rem; line-height: 1.5; color: var(--muted); }
+
+  /* ---------- Chips ---------- */
+  .chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.2rem; }
+  .chip {
+    font-family: var(--f-mono); font-size: .74rem; letter-spacing: .01em;
+    padding: .35rem .6rem; border-radius: 7px; border: 1px solid var(--line);
+    color: var(--muted); background: var(--surface);
+  }
+  .chip b { color: var(--ink); font-weight: 600; }
+
+  /* ---------- Closing CTA ---------- */
+  .cta { margin-top: 3rem; padding: 1.6rem 1.75rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; }
+  .cta p { color: var(--muted); max-width: 46ch; }
+  .btn {
+    display: inline-flex; align-items: center; gap: .55rem;
+    font-family: var(--f-mono); font-size: var(--step--1); letter-spacing: .01em;
+    text-decoration: none; padding: .8rem 1.2rem; border-radius: 10px; border: 1px solid transparent;
+    transition: transform .16s ease, background .16s ease, border-color .16s ease;
+  }
+  .btn-primary { background: var(--accent); color: var(--on-accent); }
+  .btn-primary:hover { background: var(--accent-2); transform: translateY(-2px); }
+
+  /* ---------- Footer ---------- */
+  footer.site {
+    margin-top: 4rem; padding-block: 2.2rem; border-top: 1px solid var(--line);
+    font-family: var(--f-mono); font-size: .74rem; color: var(--faint);
+    display: flex; flex-wrap: wrap; gap: .6rem 1.5rem; justify-content: space-between;
+  }
+  footer.site a { color: var(--faint); }
+  footer.site a:hover { color: var(--accent); }
+
+  /* ---------- Side index ---------- */
+  .index { display: none; }
+  @media (min-width: 82rem) {
+    .index {
+      display: block; position: fixed; top: 50%; transform: translateY(-50%);
+      left: max(1.5rem, calc(50% - 32rem - 11rem)); width: 9.5rem; z-index: 10;
+    }
+    .index ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .45rem; }
+    .index a { font-family: var(--f-mono); font-size: .68rem; letter-spacing: .04em; color: var(--faint); text-decoration: none; display: block; line-height: 1.3; }
+    .index a:hover { color: var(--accent); }
+    .index .n { color: var(--line); margin-right: .4rem; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal { opacity: 0; transform: translateY(18px); transition: opacity .6s ease, transform .6s ease; }
+    .reveal.in { opacity: 1; transform: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+<style>
+  .flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; margin-top: 1.6rem; box-shadow: var(--shadow); counter-reset: s; }
+  .flow .st { background: var(--surface); padding: 1rem 1.1rem 1.15rem; display: flex; flex-direction: column; gap: .35rem; counter-increment: s; }
+  .flow .st::before { content: counter(s, decimal-leading-zero); font-family: var(--f-mono); font-size: .68rem; color: var(--accent); font-weight: 600; letter-spacing: .08em; }
+  .flow .st b { font-family: var(--f-mono); font-size: .8rem; letter-spacing: .01em; }
+  .flow .st span { font-size: .85rem; line-height: 1.45; color: var(--muted); }
+  pre.code { margin-top: 1.4rem; padding: 1rem 1.15rem; overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); font-family: var(--f-mono); font-size: .8rem; line-height: 1.6; color: var(--muted); }
+  code.i { font-family: var(--f-mono); font-size: .88em; padding: .08em .35em; border: 1px solid var(--line-soft); border-radius: 5px; background: var(--surface); }
+</style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="wrap">
+      <a class="brand" href="../">jasman<b>.</b>ai</a>
+      <a class="back" href="../#work"><span class="ar">←</span>back to portfolio</a>
+    </div>
+  </header>
+
+  <nav class="index" aria-label="Sections">
+    <ol>
+      <li><a href="#brief"><span class="n">01</span>The brief</a></li>
+      <li><a href="#pipeline"><span class="n">02</span>The pipeline</a></li>
+      <li><a href="#retrieval"><span class="n">03</span>Hybrid retrieval</a></li>
+      <li><a href="#corrective"><span class="n">04</span>Corrective loop</a></li>
+      <li><a href="#answers"><span class="n">05</span>Cited answers</a></li>
+      <li><a href="#ports"><span class="n">06</span>Ports &amp; adapters</a></li>
+      <li><a href="#access"><span class="n">07</span>Auth &amp; secrets</a></li>
+      <li><a href="#quality"><span class="n">08</span>Testing</a></li>
+      <li><a href="#weakest"><span class="n">09</span>What's weakest</a></li>
+    </ol>
+  </nav>
+
+  <main class="wrap">
+
+    <header class="masthead">
+      <div class="byline">
+        <span class="mark">MULTI-DOC-RAG</span>
+        <span class="who">Jasman Jasman</span>
+        <span class="role">AI Engineering — RAG</span>
+        <span class="role">·</span>
+        <span class="role">Personal project</span>
+      </div>
+
+      <h1>Multi-Document RAG<span class="sub">answers grounded in cited chunks</span></h1>
+
+      <div class="thesis stack">
+        <p class="lede">An API where you upload PDFs, ask questions across all of them, and get an answer that points back to the exact source chunks it came from. Retrieval is a small LangGraph state machine that checks its own results and retries, and the model provider is a runtime setting, not a code dependency.</p>
+        <p>I built it to treat RAG as a system with failure modes — thin retrieval, cross-language questions, provider lock-in, leaked keys — rather than a single vector-search call.</p>
+      </div>
+
+      <div class="metrics">
+        <div class="metric"><span class="n">2</span><span class="k">Retrievers fused<br>(vector + BM25)</span></div>
+        <div class="metric"><span class="n">7</span><span class="k">Nodes in the<br>LangGraph pipeline</span></div>
+        <div class="metric"><span class="n">1</span><span class="k">Adapter per port,<br>any OpenAI-compatible provider</span></div>
+        <div class="metric"><span class="n">0</span><span class="k">Provider keys<br>in <code class="i">.env</code></span></div>
+        <div class="metric"><span class="n">164</span><span class="k">Test functions<br>(unit + integration)</span></div>
+      </div>
+    </header>
+
+    <section id="brief" class="reveal">
+      <div class="sec-head"><span class="sec-num">01</span><div><span class="eyebrow">Context</span><h2>The brief I set myself</h2></div></div>
+      <div class="col stack">
+        <p>Most RAG demos stop at "embed, search, stuff into a prompt". I wanted one that holds up when the documents are in a different language from the question, when the first retrieval misses, and when the person deploying it wants to switch from OpenAI to Gemini or a local model without a code change.</p>
+        <p>The stack is FastAPI, ChromaDB, BM25, LangGraph, Postgres and a plain HTML/JS frontend with no build step. It is deployed through a Railway config and a Dockerfile.</p>
+        <div class="note">
+          <p><strong>Scope.</strong> This is a personal project, built and tested by me end to end. The only test document is a synthetic, fictitious company profile. There is no client data and no production traffic behind it, so I make no usage or accuracy claims here.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="pipeline" class="reveal">
+      <div class="sec-head"><span class="sec-num">02</span><div><span class="eyebrow">Architecture</span><h2>Retrieval as a state machine</h2></div></div>
+      <div class="col stack">
+        <p>The query path is a LangGraph graph rather than a linear function. Each step reads and writes a shared state, so the retry loop and the "no results" exit are explicit edges, not nested <code class="i">if</code> statements.</p>
+      </div>
+      <pre class="code">precheck → analyze_query → retrieve → grade_documents → generate
+                              ↑               │
+                              └─ rewrite_query ┘   (if graded "insufficient",
+                                                    bounded by RAG_MAX_RETRIES)
+empty corpus → no_results</pre>
+      <div class="flow">
+        <div class="st"><b>precheck</b><span>Is the corpus empty? If so, exit early with a clear message.</span></div>
+        <div class="st"><b>analyze_query</b><span>Ask the LLM for up to 3 query variants, including a translation into a target language.</span></div>
+        <div class="st"><b>retrieve</b><span>Vector and BM25 search per variant, fused with reciprocal rank fusion.</span></div>
+        <div class="st"><b>grade_documents</b><span>Judge whether the candidates answer the question: sufficient, partial or insufficient.</span></div>
+        <div class="st"><b>rewrite_query</b><span>On "insufficient", generate new variants using what was missing, then retrieve again.</span></div>
+        <div class="st"><b>generate</b><span>Answer only from numbered chunks, with inline citations.</span></div>
+      </div>
+    </section>
+
+    <section id="retrieval" class="reveal">
+      <div class="sec-head"><span class="sec-num">03</span><div><span class="eyebrow">Retrieval</span><h2>Vector and keyword, fused</h2></div></div>
+      <div class="col stack">
+        <p>Embedding search finds paraphrases; BM25 finds the exact term, name or number that embeddings blur. Both run for every query variant and the ranked lists are merged with <strong>reciprocal rank fusion</strong> (<code class="i">k = 60</code>), which needs no score normalisation between two very different scoring systems.</p>
+        <p>BM25 is indexed over the whole collection, or over the selected documents only, not over whatever the vector search happened to return. Otherwise a keyword match that the embedder ranked low could never surface. Chunking defaults to 1000 characters with 150 overlap; candidate counts (10 vector, 10 BM25, 8 final) are settings.</p>
+      </div>
+    </section>
+
+    <section id="corrective" class="reveal">
+      <div class="sec-head"><span class="sec-num">04</span><div><span class="eyebrow">Failure handling</span><h2>Grade, rewrite, retry</h2></div></div>
+      <div class="grid2">
+        <div class="cell"><h3>Skip the grader when it's obvious</h3><p>If the top candidate's similarity is at or above a threshold (default 0.55), the grading LLM call is skipped. That saves a round trip on the easy majority of queries.</p></div>
+        <div class="cell"><h3>Fail open, not shut</h3><p>If grading returns malformed JSON or errors, the verdict defaults to "sufficient". A flaky grader should never block an answer.</p></div>
+        <div class="cell"><h3>Bounded retries</h3><p>A rewrite uses the "what was missing" note from the grader. Retries are capped by <code class="i">RAG_MAX_RETRIES</code> (default 1), then it answers with what it has or falls back to "no results".</p></div>
+        <div class="cell"><h3>Cross-language by design</h3><p>Question variants include a translation, and the generation prompt treats translations and synonyms as matches, so an English question can find an Indonesian passage.</p></div>
+      </div>
+    </section>
+
+    <section id="answers" class="reveal">
+      <div class="sec-head"><span class="sec-num">05</span><div><span class="eyebrow">Generation</span><h2>Answers you can check</h2></div></div>
+      <div class="col stack">
+        <p>The model is told to answer using <em>only</em> the numbered context chunks and to cite them inline as <code class="i">[1]</code>, <code class="i">[2]</code>. It chooses between two structured formats: <code class="i">steps</code> for procedures and <code class="i">paragraph</code> for everything else, and replies in the language of the question. The response carries the source chunks, and an admin setting can turn source display off.</p>
+        <p>The prompt also covers a quieter failure: a broad question like "summarise the key findings" shouldn't be refused just because the document has no section with that title. It should describe what the document does contain, and only say it can't find something when the context is truly unrelated.</p>
+      </div>
+    </section>
+
+    <section id="ports" class="reveal">
+      <div class="sec-head"><span class="sec-num">06</span><div><span class="eyebrow">Design</span><h2>Ports and adapters, so providers are config</h2></div></div>
+      <div class="col stack">
+        <p>The core (<code class="i">services</code>, <code class="i">retriever</code>) depends only on two abstract ports, <code class="i">EmbedderPort</code> and <code class="i">LLMPort</code>. Concrete code lives in <code class="i">adapters</code>: one LLM adapter and one embedder adapter, both built on <code class="i">openai.AsyncOpenAI(api_key, base_url)</code>.</p>
+        <p>OpenAI, Gemini (through its OpenAI-compatible endpoint), and local runtimes like Ollama, vLLM and LM Studio all speak that protocol. Switching provider is therefore a change of base URL, model and key, not a new class.</p>
+        <p>Those settings live in Postgres, one active row per role, and an admin edits them at runtime on <code class="i">/admin.html</code>. Query and ingest return <code class="i">503</code> until both the LLM and the embedder are configured, instead of failing obscurely halfway through.</p>
+      </div>
+    </section>
+
+    <section id="access" class="reveal">
+      <div class="sec-head"><span class="sec-num">07</span><div><span class="eyebrow">Security</span><h2>Auth and where the secrets live</h2></div></div>
+      <div class="grid2">
+        <div class="cell"><h3>JWT auth</h3><p>Register, login, refresh and <code class="i">/me</code>, with access and refresh tokens and bcrypt-hashed passwords. Admin routes are role-gated.</p></div>
+        <div class="cell"><h3>Keys encrypted at rest</h3><p>Provider API keys are stored with Fernet encryption. The only secret that has to stay in <code class="i">.env</code> is the root <code class="i">ENCRYPTION_KEY</code> that protects the rest.</p></div>
+        <div class="cell"><h3>Write-only key field</h3><p>The UI shows only whether a key is configured. No endpoint returns it in plaintext, and the form has explicit "keep", "replace" and "clear" states.</p></div>
+      </div>
+    </section>
+
+    <section id="quality" class="reveal">
+      <div class="sec-head"><span class="sec-num">08</span><div><span class="eyebrow">Verification</span><h2>Tests and shipping</h2></div></div>
+      <div class="col stack">
+        <p>The suite has 164 test functions split into unit tests (adapters, hybrid retrieval and RRF, chunker, crypto, security, answer format, RAG service, repositories) and integration tests for the admin, auth, documents, ingest and query routes, plus a test that the API refuses to run when no provider is configured. Run it with <code class="i">make test</code> from <code class="i">backend/</code>. Migrations are Alembic, and the Railway config runs them once per deploy before the container starts.</p>
+      </div>
+      <div class="chips">
+        <span class="chip"><b>FastAPI</b> + Pydantic v2</span>
+        <span class="chip"><b>LangGraph</b> state machine</span>
+        <span class="chip"><b>ChromaDB</b> vector store</span>
+        <span class="chip"><b>rank-bm25</b> + RRF</span>
+        <span class="chip"><b>PostgreSQL</b> + Alembic</span>
+        <span class="chip">SQLAlchemy async</span>
+        <span class="chip">PyMuPDF</span>
+        <span class="chip">pytest</span>
+        <span class="chip">Docker · Railway</span>
+      </div>
+    </section>
+
+    <section id="weakest" class="reveal">
+      <div class="sec-head"><span class="sec-num">09</span><div><span class="eyebrow">Honesty</span><h2>What's weakest</h2></div></div>
+      <div class="grid2">
+        <div class="cell"><h3>BM25 is rebuilt on every query</h3><p>The keyword index is built from the full corpus per request. That's fine for a handful of documents and will not scale to a large library. A persistent index is the fix.</p></div>
+        <div class="cell"><h3>No retrieval benchmark yet</h3><p>I have not measured recall or answer quality on a labelled question set. The behaviour above is designed and unit-tested, not benchmarked, which is why this page quotes no accuracy number.</p></div>
+        <div class="cell"><h3>PDF only, text only</h3><p>Ingestion handles text PDFs. Scanned PDFs, Office formats and streaming answers are written up as draft specs in my roadmap, not shipped.</p></div>
+        <div class="cell"><h3>Single shared collection</h3><p>There is one document collection for the deployment. Per-team workspaces and conversation history are planned, not built.</p></div>
+      </div>
+    </section>
+
+    <section id="close" class="reveal">
+      <div class="cta">
+        <p>The code, README and migrations are on GitHub.</p>
+        <a class="btn btn-primary" href="https://github.com/Jasman123/multi-doc-rag" target="_blank" rel="noopener">
+          View the repository
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="width:1em;height:1em"><path d="M7 17L17 7M8 7h9v9"/></svg>
+        </a>
+      </div>
+    </section>
+
+    <footer class="site">
+      <span>Jasman Jasman · AI Engineering, personal project</span>
+      <span>Multi-document RAG API · 2026</span>
+    </footer>
+
+  </main>
+
+<script>
+  (function () {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+    }, { threshold: 0.05 });
+    document.querySelectorAll('.reveal').forEach(function (el) { io.observe(el); });
+  })();
+</script>
+</body>
+</html>
