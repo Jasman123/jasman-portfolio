@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grounded Shop Assistant — Jasman Jasman</title>
+<meta name="author" content="Jasman Jasman">
+<meta name="description" content="Case study by Jasman Jasman — a product-chat assistant for a confidential B2B Shopify store: a LangGraph agent that may only quote live prices, with a code-level grounding check, personal-data redaction, and a 48-question evaluation set baselined against the store's existing chatbot.">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="article">
+<meta property="og:title" content="Grounded Shop Assistant — Jasman Jasman">
+<meta property="og:description" content="A LangGraph shop assistant that may only quote prices it just fetched live, checked in code — baselined against the store's existing chatbot (63.6% correct, 0 wrong on 33 questions).">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Grounded Shop Assistant — Jasman Jasman">
+<meta name="twitter:description" content="Live-price-only agent, grounding check, data redaction, and a baselined evaluation set.">
+<style>
+  html,body{margin:0;height:100%}
+  html{-webkit-text-size-adjust:100%}
+  :root {
+    color-scheme: light dark;
+    --paper:   #EBECEE;
+    --surface: #F6F7F8;
+    --surface-2:#EFF1F3;
+    --ink:     #12171C;
+    --muted:   #565D66;
+    --faint:   #878E97;
+    --line:    rgba(18, 23, 28, 0.14);
+    --line-soft:rgba(18, 23, 28, 0.08);
+    --grid:    rgba(18, 23, 28, 0.045);
+    --accent:  #1E3BDE;
+    --accent-2:#0F1FA8;
+    --accent-wash:#E3E7FB;
+    --on-accent:#FFFFFF;
+    --shadow:  0 1px 0 rgba(18,23,28,0.04), 0 12px 40px -24px rgba(18,23,28,0.45);
+
+    --ok:      #146B52;
+    --warn:    #8C5A14;
+    --crit:    #A32E24;
+    --ok-wash: #DDEFE8;
+    --warn-wash:#F6EBD8;
+    --crit-wash:#F8E4E1;
+
+    --f-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --f-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Menlo", "Consolas", monospace;
+
+    --step--1: clamp(0.78rem, 0.76rem + 0.1vw, 0.84rem);
+    --step-0:  clamp(1rem, 0.97rem + 0.15vw, 1.08rem);
+    --step-1:  clamp(1.2rem, 1.12rem + 0.4vw, 1.5rem);
+    --step-2:  clamp(1.5rem, 1.3rem + 1vw, 2.1rem);
+    --step-3:  clamp(2.2rem, 1.7rem + 2.6vw, 3.6rem);
+    --step-4:  clamp(2.4rem, 1.7rem + 3.6vw, 4.4rem);
+
+    --wrap: 1024px;
+    --measure: 37rem;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper:#0B0F13; --surface:#12181E; --surface-2:#171E25; --ink:#E9ECEF; --muted:#939BA5; --faint:#626A74;
+      --line:rgba(255,255,255,0.10); --line-soft:rgba(255,255,255,0.06); --grid:rgba(255,255,255,0.035);
+      --accent:#5C79FF; --accent-2:#8AA0FF; --accent-wash:#1B2140; --on-accent:#0B0F13;
+      --shadow:0 1px 0 rgba(0,0,0,0.4), 0 24px 60px -30px rgba(0,0,0,0.9);
+      --ok:#4FBF97; --warn:#D9A441; --crit:#E4776A;
+      --ok-wash:#12301F; --warn-wash:#33270F; --crit-wash:#3A1B18;
+    }
+  }
+  :root[data-theme="light"] {
+    --paper:#EBECEE; --surface:#F6F7F8; --surface-2:#EFF1F3; --ink:#12171C; --muted:#565D66; --faint:#878E97;
+    --line:rgba(18,23,28,0.14); --line-soft:rgba(18,23,28,0.08); --grid:rgba(18,23,28,0.045);
+    --accent:#1E3BDE; --accent-2:#0F1FA8; --accent-wash:#E3E7FB; --on-accent:#FFFFFF;
+    --shadow:0 1px 0 rgba(18,23,28,0.04), 0 12px 40px -24px rgba(18,23,28,0.45);
+    --ok:#146B52; --warn:#8C5A14; --crit:#A32E24;
+    --ok-wash:#DDEFE8; --warn-wash:#F6EBD8; --crit-wash:#F8E4E1;
+  }
+  :root[data-theme="dark"] {
+    --paper:#0B0F13; --surface:#12181E; --surface-2:#171E25; --ink:#E9ECEF; --muted:#939BA5; --faint:#626A74;
+    --line:rgba(255,255,255,0.10); --line-soft:rgba(255,255,255,0.06); --grid:rgba(255,255,255,0.035);
+    --accent:#5C79FF; --accent-2:#8AA0FF; --accent-wash:#1B2140; --on-accent:#0B0F13;
+    --shadow:0 1px 0 rgba(0,0,0,0.4), 0 24px 60px -30px rgba(0,0,0,0.9);
+    --ok:#4FBF97; --warn:#D9A441; --crit:#E4776A;
+    --ok-wash:#12301F; --warn-wash:#33270F; --crit-wash:#3A1B18;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  img,svg,video{max-width:100%;height:auto}
+  h1,h2,h3,h4,p,figure,blockquote,dl,dd,ol,ul{margin:0}
+
+  body {
+    background-color: var(--paper);
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 32px 32px;
+    color: var(--ink);
+    font-family: var(--f-sans);
+    font-size: var(--step-0);
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+    letter-spacing: -0.01em;
+    min-height: 100%;
+  }
+  ::selection { background: var(--accent-wash); color: var(--ink); }
+
+  .wrap { width: min(100% - 3rem, var(--wrap)); margin-inline: auto; }
+  .col { max-width: var(--measure); }
+  .stack { display: flex; flex-direction: column; gap: 1.15rem; }
+  a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+
+  h1, h2, h3 { letter-spacing: -0.03em; font-weight: 660; line-height: 1.12; text-wrap: balance; }
+  .mono { font-family: var(--f-mono); font-size: var(--step--1); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+  .eyebrow {
+    font-family: var(--f-mono); font-size: 0.7rem; letter-spacing: 0.18em;
+    text-transform: uppercase; color: var(--faint); display: block; margin-bottom: .35rem;
+  }
+  .lede { font-size: var(--step-1); line-height: 1.45; color: var(--muted); letter-spacing: -0.015em; }
+  strong { font-weight: 600; color: var(--ink); }
+
+  /* ---------- Top bar ---------- */
+  .topbar {
+    position: sticky; top: 0; z-index: 20; backdrop-filter: blur(10px);
+    background: color-mix(in srgb, var(--paper) 80%, transparent);
+    border-bottom: 1px solid var(--line);
+  }
+  .topbar .wrap { display: flex; align-items: center; justify-content: space-between; padding-block: 0.9rem; gap: 1rem; }
+  .brand { font-family: var(--f-mono); font-weight: 600; letter-spacing: 0.02em; font-size: var(--step--1); text-decoration: none; color: var(--ink); }
+  .brand b { color: var(--accent); }
+  .back { font-family: var(--f-mono); font-size: var(--step--1); text-decoration: none; color: var(--muted); transition: color .18s ease; }
+  .back:hover, .back:focus-visible { color: var(--ink); }
+  .back .ar { color: var(--faint); margin-right: .4rem; }
+
+  /* ---------- Masthead ---------- */
+  .masthead { padding: clamp(2.6rem, 6vw, 4.5rem) 0 2.5rem; border-bottom: 1px solid var(--line); }
+  .byline { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; margin-bottom: 2rem; }
+  .byline .mark {
+    font-family: var(--f-mono); font-size: .8125rem; font-weight: 600; letter-spacing: .02em;
+    padding: .3rem .6rem; background: var(--accent); color: var(--on-accent); border-radius: 8px;
+  }
+  .byline .who { font-weight: 620; font-size: 1rem; letter-spacing: -0.015em; color: var(--ink); }
+  .byline .role { font-family: var(--f-mono); font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+
+  .masthead h1 { font-size: var(--step-4); letter-spacing: -0.045em; line-height: 1.0; max-width: 18ch; font-weight: 680; }
+  .masthead h1 .sub { display: block; color: var(--faint); font-weight: 400; letter-spacing: -0.03em; }
+  .thesis { margin-top: 1.6rem; max-width: var(--measure); }
+
+  /* ---------- Metric strip ---------- */
+  .metrics {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+    gap: 1px; background: var(--line); border: 1px solid var(--line);
+    border-radius: 14px; overflow: hidden; margin-top: 2.6rem; box-shadow: var(--shadow);
+  }
+  .metric { background: var(--surface); padding: 1.1rem 1.15rem 1.2rem; display: flex; flex-direction: column; gap: .3rem; }
+  .metric .n { font-size: 1.85rem; font-weight: 700; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .metric .n .unit { font-size: .9rem; font-weight: 600; color: var(--faint); letter-spacing: 0; }
+  .metric .k { font-family: var(--f-mono); font-size: .68rem; line-height: 1.35; letter-spacing: .05em; text-transform: uppercase; color: var(--faint); }
+
+  /* ---------- Sections ---------- */
+  section { padding-top: clamp(3rem, 6vw, 4.5rem); }
+  .sec-head { display: flex; gap: 1.1rem; align-items: baseline; margin-bottom: 1.5rem; }
+  .sec-num { font-family: var(--f-mono); font-size: var(--step--1); font-weight: 600; color: var(--accent); flex: none; padding-top: .3rem; }
+  h2 { font-size: var(--step-2); }
+  h3 { font-size: var(--step-0); letter-spacing: -0.015em; margin-bottom: .4rem; }
+  h3.mono-h { font-family: var(--f-mono); font-size: .8rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+
+  /* ---------- Figures ---------- */
+  figure.chart { margin-top: 1.75rem; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); box-shadow: var(--shadow); }
+  figure.chart img { display: block; width: 100%; }
+  figure.chart figcaption { padding: .9rem 1.15rem 1.05rem; font-size: .85rem; line-height: 1.5; color: var(--muted); border-top: 1px solid var(--line); }
+  figure.chart figcaption b { color: var(--ink); }
+
+  /* ---------- Tables ---------- */
+  .tw { overflow-x: auto; margin-top: 1.6rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+  table { border-collapse: collapse; width: 100%; min-width: 33rem; font-family: var(--f-mono); font-size: .8125rem; }
+  caption { text-align: left; font-family: var(--f-mono); font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); padding: .9rem 1.1rem .15rem; }
+  th, td { padding: .55rem 1.1rem; text-align: left; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  thead th { font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); font-weight: 600; border-bottom: 1px solid var(--line); }
+  tbody tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tfoot td { font-weight: 700; border-top: 1px solid var(--line); background: var(--surface-2); }
+  .tname { font-family: var(--f-sans); font-size: .9375rem; letter-spacing: -0.01em; }
+
+  /* ---------- Callouts and cards ---------- */
+  .note { border-left: 2px solid var(--accent); padding: .15rem 0 .15rem 1.15rem; color: var(--muted); }
+  .note.warn { border-left-color: var(--warn); }
+  .grid2 {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    gap: 1px; background: var(--line); border: 1px solid var(--line);
+    border-radius: 14px; overflow: hidden; margin-top: 1.6rem; box-shadow: var(--shadow);
+  }
+  .grid2 > .cell { background: var(--surface); padding: 1.15rem 1.25rem 1.3rem; display: flex; flex-direction: column; gap: .45rem; }
+  .cell p { font-size: .9375rem; line-height: 1.5; color: var(--muted); }
+
+  /* ---------- Chips ---------- */
+  .chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.2rem; }
+  .chip {
+    font-family: var(--f-mono); font-size: .74rem; letter-spacing: .01em;
+    padding: .35rem .6rem; border-radius: 7px; border: 1px solid var(--line);
+    color: var(--muted); background: var(--surface);
+  }
+  .chip b { color: var(--ink); font-weight: 600; }
+
+  /* ---------- Closing CTA ---------- */
+  .cta { margin-top: 3rem; padding: 1.6rem 1.75rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; }
+  .cta p { color: var(--muted); max-width: 46ch; }
+  .btn {
+    display: inline-flex; align-items: center; gap: .55rem;
+    font-family: var(--f-mono); font-size: var(--step--1); letter-spacing: .01em;
+    text-decoration: none; padding: .8rem 1.2rem; border-radius: 10px; border: 1px solid transparent;
+    transition: transform .16s ease, background .16s ease, border-color .16s ease;
+  }
+  .btn-primary { background: var(--accent); color: var(--on-accent); }
+  .btn-primary:hover { background: var(--accent-2); transform: translateY(-2px); }
+
+  /* ---------- Footer ---------- */
+  footer.site {
+    margin-top: 4rem; padding-block: 2.2rem; border-top: 1px solid var(--line);
+    font-family: var(--f-mono); font-size: .74rem; color: var(--faint);
+    display: flex; flex-wrap: wrap; gap: .6rem 1.5rem; justify-content: space-between;
+  }
+  footer.site a { color: var(--faint); }
+  footer.site a:hover { color: var(--accent); }
+
+  /* ---------- Side index ---------- */
+  .index { display: none; }
+  @media (min-width: 82rem) {
+    .index {
+      display: block; position: fixed; top: 50%; transform: translateY(-50%);
+      left: max(1.5rem, calc(50% - 32rem - 11rem)); width: 9.5rem; z-index: 10;
+    }
+    .index ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .45rem; }
+    .index a { font-family: var(--f-mono); font-size: .68rem; letter-spacing: .04em; color: var(--faint); text-decoration: none; display: block; line-height: 1.3; }
+    .index a:hover { color: var(--accent); }
+    .index .n { color: var(--line); margin-right: .4rem; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal { opacity: 0; transform: translateY(18px); transition: opacity .6s ease, transform .6s ease; }
+    .reveal.in { opacity: 1; transform: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+<style>
+  .flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; margin-top: 1.6rem; box-shadow: var(--shadow); counter-reset: s; }
+  .flow .st { background: var(--surface); padding: 1rem 1.1rem 1.15rem; display: flex; flex-direction: column; gap: .35rem; counter-increment: s; }
+  .flow .st::before { content: counter(s, decimal-leading-zero); font-family: var(--f-mono); font-size: .68rem; color: var(--accent); font-weight: 600; letter-spacing: .08em; }
+  .flow .st b { font-family: var(--f-mono); font-size: .8rem; letter-spacing: .01em; }
+  .flow .st span { font-size: .85rem; line-height: 1.45; color: var(--muted); }
+  pre.code { margin-top: 1.4rem; padding: 1rem 1.15rem; overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); font-family: var(--f-mono); font-size: .8rem; line-height: 1.6; color: var(--muted); }
+  code.i { font-family: var(--f-mono); font-size: .88em; padding: .08em .35em; border: 1px solid var(--line-soft); border-radius: 5px; background: var(--surface); }
+</style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="wrap">
+      <a class="brand" href="../">jasman<b>.</b>ai</a>
+      <a class="back" href="../#work"><span class="ar">←</span>back to portfolio</a>
+    </div>
+  </header>
+
+  <nav class="index" aria-label="Sections">
+    <ol>
+      <li><a href="#brief"><span class="n">01</span>The brief</a></li>
+      <li><a href="#baseline"><span class="n">02</span>The baseline</a></li>
+      <li><a href="#agent"><span class="n">03</span>The agent</a></li>
+      <li><a href="#prices"><span class="n">04</span>Grounded prices</a></li>
+      <li><a href="#privacy"><span class="n">05</span>Sensitive data</a></li>
+      <li><a href="#providers"><span class="n">06</span>Model routes</a></li>
+      <li><a href="#access"><span class="n">07</span>Guardrails</a></li>
+      <li><a href="#quality"><span class="n">08</span>Verification</a></li>
+      <li><a href="#weakest"><span class="n">09</span>What's weakest</a></li>
+    </ol>
+  </nav>
+
+  <main class="wrap">
+
+    <header class="masthead">
+      <div class="byline">
+        <span class="mark">SHOP-ASSISTANT</span>
+        <span class="who">Jasman Jasman</span>
+        <span class="role">AI Engineering — Agents</span>
+        <span class="role">·</span>
+        <span class="role">Confidential client (NDA)</span>
+      </div>
+
+      <h1>Grounded Shop Assistant<span class="sub">a chatbot that can't invent a price</span></h1>
+
+      <div class="thesis stack">
+        <p class="lede">A product-chat assistant for a confidential B2B Shopify store — client name withheld under NDA. It answers product, compatibility and policy questions, and everything is built around one rule: a price or stock level may only come from a live product lookup, and code checks that the model kept to it.</p>
+        <p>The store already ran an off-the-shelf chatbot, so before writing the agent I measured it. That baseline, and a harder question set it has never seen, is the yardstick this build is judged against.</p>
+      </div>
+
+      <div class="metrics">
+        <div class="metric"><span class="n">63.6<span class="unit">%</span></span><span class="k">Correct answers from the<br>existing bot, 0 wrong (n=33)</span></div>
+        <div class="metric"><span class="n">48</span><span class="k">Eval questions<br>(33 baseline + 15 harder)</span></div>
+        <div class="metric"><span class="n">5</span><span class="k">Agent tools,<br>4 read-only + 1 hand-off</span></div>
+        <div class="metric"><span class="n">186</span><span class="k">Passing tests<br>on a clean checkout</span></div>
+        <div class="metric"><span class="n">3</span><span class="k">Import contracts<br>enforced between packages</span></div>
+      </div>
+    </header>
+
+    <section id="brief" class="reveal">
+      <div class="sec-head"><span class="sec-num">01</span><div><span class="eyebrow">Context</span><h2>What the client asked for</h2></div></div>
+      <div class="col stack">
+        <p>The store sells specialised B2B equipment and consumables through Shopify, with a catalogue of 1,000+ products. The brief asked for two systems: a <strong>product chatbot</strong> (recommendations, comparisons, compatibility, order status) and <strong>automated ticketing</strong> (the chat collects details, verifies them, opens a ticket and emails the office). The constraints were low chat volume, low running cost, and a measurable before and after.</p>
+        <p>I wrote the requirements document, traced every client requirement to a numbered item, and kept a decision log (D1–D17) so each trade-off has a recorded reason. Then I built the chatbot half as a working prototype.</p>
+        <div class="note">
+          <p><strong>Scope and confidentiality.</strong> The client's name, brand, products and customer data are withheld under NDA, and all tests use synthetic data. Only the chatbot is built; ticketing is designed on paper. The prototype has not been scored by a real model yet, so this page quotes no accuracy number for it. The one measured figure here is the baseline of the tool it would replace.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="baseline" class="reveal">
+      <div class="sec-head"><span class="sec-num">02</span><div><span class="eyebrow">Measurement</span><h2>Measure the incumbent first</h2></div></div>
+      <div class="col stack">
+        <p>The store's live chatbot is a third-party product I don't control, so I couldn't fix it, and I didn't want to promise to beat it without knowing the bar. I put 33 questions to it by hand — product facts, policies, contact details, comparisons — and graded each answer on a four-point scale.</p>
+      </div>
+      <div class="tw">
+        <table>
+          <caption>Existing chatbot · 33 questions, graded by hand</caption>
+          <thead><tr><th>Verdict</th><th class="num">Answers</th><th class="num">Share</th></tr></thead>
+          <tbody>
+            <tr><td class="tname">Correct</td><td class="num">21</td><td class="num">63.6%</td></tr>
+            <tr><td class="tname">Partial</td><td class="num">8</td><td class="num">24.2%</td></tr>
+            <tr><td class="tname">Honest "I don't know"</td><td class="num">4</td><td class="num">12.1%</td></tr>
+            <tr><td class="tname">Wrong</td><td class="num">0</td><td class="num">0.0%</td></tr>
+          </tbody>
+          <tfoot><tr><td>Total</td><td class="num">33</td><td class="num">100%</td></tr></tfoot>
+        </table>
+      </div>
+      <div class="col stack" style="margin-top:1.6rem">
+        <p>It never made an answer up, which is a real bar, and it handled plain factual questions well. The weakness was seven gaps: store knowledge missing from the catalogue, claims with no source, stale catalogue data, duplicate listings, quote-only products, a hand-off to a human that went unanswered for about eight minutes, and display friction.</p>
+        <p>That sets the target: not "answer more", but <strong>never be wrong, and never be worse than this on any question group</strong>. Honest "I don't know" answers are part of the score, so they must not get worse either.</p>
+        <p>I then wrote 15 harder questions — compatibility, comparison, ambiguity — as a level-3 set the baseline had never seen. It hasn't been run against the existing bot yet, so there is no level-3 baseline.</p>
+      </div>
+    </section>
+
+    <section id="agent" class="reveal">
+      <div class="sec-head"><span class="sec-num">03</span><div><span class="eyebrow">Architecture</span><h2>A small graph with five tools</h2></div></div>
+      <div class="col stack">
+        <p>The chat agent is a LangGraph graph that only wires nodes together; the logic lives in the nodes. Conversation history lives in the checkpointer, keyed by the session id, so the graph itself stays stateless.</p>
+      </div>
+      <pre class="code">begin → agent → (tools → agent)* → finish
+
+tool rounds per turn capped at 6 · visitor message capped at 2,000 characters</pre>
+      <div class="flow">
+        <div class="st"><b>begin</b><span>Record the already-screened visitor message and reset per-turn state.</span></div>
+        <div class="st"><b>agent</b><span>Call the model with the system prompt and tool specs; stream the text back.</span></div>
+        <div class="st"><b>tools</b><span>Run the tool calls the model asked for and hand the results back to it.</span></div>
+        <div class="st"><b>finish</b><span>Emit the closing events: cited sources and any hand-off card.</span></div>
+      </div>
+      <div class="grid2">
+        <div class="cell"><h3>search_products</h3><p>Keyword search over the catalogue. Model names and part numbers are what customers actually type, and BM25 serves those well.</p></div>
+        <div class="cell"><h3>get_product</h3><p>The live product lookup, and the only source the assistant may quote a price or stock level from.</p></div>
+        <div class="cell"><h3>search_knowledge · get_store_info</h3><p>Store policies, shipping and returns, and contact details, so those answers carry a source instead of a guess.</p></div>
+        <div class="cell"><h3>handoff_to_human</h3><p>Records a request for the team with a reference number. It is the only tool that writes anything, and it never touches an order, a price or customer data.</p></div>
+      </div>
+      <div class="col stack" style="margin-top:1.6rem">
+        <p>Retrieval is an in-memory BM25 index over the catalogue and policy pages. I kept vector search out of v1 on purpose: it needs an embedding key and a Postgres store, and keyword search is a good fit for part numbers. A <code class="i">VectorStore</code> seam is in place for fusing the two with reciprocal rank fusion once those exist.</p>
+      </div>
+    </section>
+
+    <section id="prices" class="reveal">
+      <div class="sec-head"><span class="sec-num">04</span><div><span class="eyebrow">Correctness</span><h2>A price must come from a live lookup</h2></div></div>
+      <div class="col stack">
+        <p>A wrong price is the most expensive mistake a B2B store's chatbot can make, so it is designed out in two layers. The prompt tells the model it may only quote a price from a live product lookup in the current turn. Then code verifies it.</p>
+        <p>The grounding check extracts every dollar amount from the answer and compares it with the amounts in that turn's tool results. Differences and sums of two supported prices are allowed, since a saving or a bundle total is legitimate arithmetic; anything else is flagged. It <em>reports</em> rather than blocks: the answer is already streaming to the visitor, so a flagged turn is logged for review instead of being retracted halfway through.</p>
+      </div>
+      <div class="grid2">
+        <div class="cell"><h3>When the store throttles</h3><p>The store's site intermittently rate-limited requests, even single polite ones. For temporary failures the tool falls back to the catalogue snapshot's price, labelled with the snapshot date, and never states stock because the snapshot has none.</p></div>
+        <div class="cell"><h3>When it can't know</h3><p>For a delisted or unreadable product there is no fallback. The tool tells the model not to state a price or stock level, and to offer a hand-off instead.</p></div>
+        <div class="cell"><h3>Hand-off, honestly scoped</h3><p>A request records a reason, a summary and an optional contact under a reference number. It is recorded, not yet emailed: notifications belong to the ticketing system, which isn't built.</p></div>
+      </div>
+    </section>
+
+    <section id="privacy" class="reveal">
+      <div class="sec-head"><span class="sec-num">05</span><div><span class="eyebrow">Privacy</span><h2>Redact before anything is stored</h2></div></div>
+      <div class="col stack">
+        <p>Business customers can paste things they shouldn't. The first of three planned layers is a rule-based screen that runs before text goes any further. It redacts SSNs, dates of birth, medical-record and insurance numbers, patient names, and card numbers — and a card number only counts if it passes a Luhn check, so an order number or phone number isn't mistaken for one.</p>
+        <p>The result never contains the removed text, only the kind that was found. The same screen runs on hand-off requests, so nothing sensitive is written to disk. It is deliberately aggressive about redacting, because a false positive costs one retyped sentence, and honest about its limits: a patient name with no context word beside it isn't caught.</p>
+        <div class="note">
+          <p><strong>A bug the tests caught.</strong> A date of birth written <code class="i">04/12/1980</code> came out as <code class="i">[DATE OF BIRTH]80</code>, leaking the last two digits of the year, because the pattern matched a two-digit year before the four-digit one. The fix tries four digits first, with a regression test. The other two layers — a small-model detector and a flag for staff review — are designed, not built.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="providers" class="reveal">
+      <div class="sec-head"><span class="sec-num">06</span><div><span class="eyebrow">Design</span><h2>Model vendors as routes, not dependencies</h2></div></div>
+      <div class="col stack">
+        <p>The agent talks to one interface, <code class="i">LLMProvider</code>, not to a vendor SDK. Two adapters implement it: Anthropic's Messages API, and an OpenAI-compatible Chat Completions adapter that covers OpenRouter and Gemini's compatible endpoint.</p>
+        <p>A <code class="i">FallbackProvider</code> takes an ordered list of routes, each a provider plus a model, and hands the turn to the next one when a route fails. It only does that if the failure came before any text reached the visitor. After that, the error is raised as is, because answering again would repeat the start of the reply.</p>
+      </div>
+      <div class="grid2">
+        <div class="cell"><h3>Rate limits respected</h3><p>On a 429 the adapter backs off and honours <code class="i">Retry-After</code> instead of hammering the vendor.</p></div>
+        <div class="cell"><h3>Vendor quirks contained</h3><p>Parallel tool calls stay apart per vendor, double-quoted arguments are accepted, and a model's raw tool syntax is never shown to the visitor.</p></div>
+        <div class="cell"><h3>Retention opted out</h3><p>Requests through the aggregator ask for no data collection. A new vendor still needs a written decision record before real customer data goes near it.</p></div>
+      </div>
+    </section>
+
+    <section id="access" class="reveal">
+      <div class="sec-head"><span class="sec-num">07</span><div><span class="eyebrow">Operations</span><h2>A public endpoint with a small blast radius</h2></div></div>
+      <div class="grid2">
+        <div class="cell"><h3>Token-gated preview</h3><p>The client preview page and the chat endpoint need a demo token, compared in constant time and held in an HttpOnly cookie. Chat answers 401 without it.</p></div>
+        <div class="cell"><h3>Per-client rate limit</h3><p>A sliding window of 20 messages a minute per client, reading the real client address through the proxy so every visitor doesn't share one quota.</p></div>
+        <div class="cell"><h3>Kill switch</h3><p>A setting or a file on disk turns chat off with a 503, without a redeploy.</p></div>
+        <div class="cell"><h3>Shippable image</h3><p>A non-root Docker image with one worker, a VPS stack behind HTTPS, and a smoke test that passes against the container and through the proxy.</p></div>
+      </div>
+    </section>
+
+    <section id="quality" class="reveal">
+      <div class="sec-head"><span class="sec-num">08</span><div><span class="eyebrow">Verification</span><h2>Tests, contracts and an eval runner</h2></div></div>
+      <div class="col stack">
+        <p>186 tests pass on a clean checkout of the prototype branch, which I ran just before writing this page, and the linter is clean. Three <code class="i">import-linter</code> contracts keep the architecture honest rather than documented: chat and ticketing never import each other, lower packages never import the API or either system, and the database layer stays at the bottom.</p>
+        <p>An eval runner (<code class="i">make eval</code>) puts the 48 questions to a real model and writes a report for human grading: first-token latency, which tools were called, whether the price was live or from the snapshot, expected-keyword coverage, flags for unsupported amounts, and a per-question "must not say" list. Verdicts use the baseline's own four-point scale so the two are directly comparable.</p>
+      </div>
+      <div class="chips">
+        <span class="chip"><b>FastAPI</b> + Pydantic</span>
+        <span class="chip"><b>LangGraph</b> agent graph</span>
+        <span class="chip"><b>BM25</b> retrieval</span>
+        <span class="chip">Shopify public storefront</span>
+        <span class="chip">SSE streaming</span>
+        <span class="chip">Anthropic · OpenRouter · Gemini</span>
+        <span class="chip">pytest · ruff</span>
+        <span class="chip">import-linter</span>
+        <span class="chip">Docker · Caddy</span>
+      </div>
+    </section>
+
+    <section id="weakest" class="reveal">
+      <div class="sec-head"><span class="sec-num">09</span><div><span class="eyebrow">Honesty</span><h2>What's weakest</h2></div></div>
+      <div class="grid2">
+        <div class="cell"><h3>No real-model score yet</h3><p>The eval runner has only been exercised against a scripted server. Answer quality, latency and cost on a real model are the next measurement, which is why this page quotes none.</p></div>
+        <div class="cell"><h3>Keyword-only retrieval</h3><p>BM25 is strong on part numbers and weak on paraphrase. Vector search and the Postgres store are designed with a seam in place, not built.</p></div>
+        <div class="cell"><h3>Ticketing and the widget aren't built</h3><p>The ticketing flow is specified, with code rather than the LLM validating completeness, but not implemented. The shop widget is a static preview page, not the planned React component.</p></div>
+        <div class="cell"><h3>Not cleared for real customer data</h3><p>It runs on synthetic data. Hand-off requests are recorded, not emailed, and the vendor decision record has to exist before production traffic.</p></div>
+      </div>
+    </section>
+
+    <section id="close" class="reveal">
+      <div class="cta">
+        <p>The code is in a private repository. I'm happy to walk through it live.</p>
+        <a class="btn btn-primary" href="../#contact">
+          Get in touch
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="width:1em;height:1em"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </a>
+      </div>
+    </section>
+
+    <footer class="site">
+      <span>Jasman Jasman · AI Engineering, confidential client (NDA)</span>
+      <span>Grounded shop assistant · November 2026</span>
+    </footer>
+
+  </main>
+
+<script>
+  (function () {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+    }, { threshold: 0.05 });
+    document.querySelectorAll('.reveal').forEach(function (el) { io.observe(el); });
+  })();
+</script>
+</body>
+</html>
